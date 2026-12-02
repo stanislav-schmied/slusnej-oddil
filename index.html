@@ -11,6 +11,7 @@ main{max-width:720px;margin:0 auto;padding:12px}
 .banner{background:#b71c1c;color:#fff;font-weight:bold;padding:6px 10px;border-radius:6px;margin:6px 0}
 button{background:#5641AE;color:#fff;border:0;border-radius:6px;padding:8px 12px;margin:2px;font-size:15px;cursor:pointer}
 button.sec{background:#777}button.no{background:#b71c1c}button.mb{background:#e65100}
+button.sm{padding:2px 8px;font-size:13px}
 input,select,textarea{padding:8px;margin:3px 0;width:100%;box-sizing:border-box;font-size:15px}
 .tag{display:inline-block;padding:2px 8px;border-radius:10px;background:#ddd;font-size:13px;margin:2px}
 .tag.yes{background:#c8e6c9}.tag.no{background:#ffcdd2}.tag.maybe{background:#ffe0b2}
@@ -19,6 +20,7 @@ input,select,textarea{padding:8px;margin:3px 0;width:100%;box-sizing:border-box;
 .pay.u{border-color:#b71c1c;background:#fff3f3}.pay.p{border-color:#2e7d32;background:#f1f8f1}.pay.w{background:#f4f4f4;color:#666}
 nav a{text-decoration:none}
 nav button.act{background:#3b2a80;outline:2px solid #EEF749}
+.badge{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#EEF749;color:#3b2a80;font-size:13px;font-weight:bold;text-align:center;margin-left:6px;padding:0 5px;box-sizing:border-box}
 </style></head><body>
 <header><b>🏓 Slušnej oddíl</b><span><span id="who"></span> <button id="lo" onclick="logout()" style="display:none">Odhlásit</button></span></header><main id="app">Načítám…</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -28,7 +30,7 @@ const BAMA="https://www.bamasoft.com/prst/sttVYpr.php?SOU=2T";
 const TEAM="Slušnej oddíl";
 const DELAY_MIN=60;
 const $=id=>document.getElementById(id);
-let me=null,profiles=[],matches=[],avail=[],lineup=[],payments=[],tab="zapasy";
+let me=null,profiles=[],matches=[],avail=[],lineup=[],payments=[],polls=[],votes=[],tab="zapasy";
 const esc=s=>(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt=d=>new Date(d).toLocaleString("cs-CZ",{weekday:"short",day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit"});
 const hm=d=>new Date(d).toLocaleTimeString("cs-CZ",{hour:"2-digit",minute:"2-digit"});
@@ -74,18 +76,51 @@ async function logout(){
  location.href=location.origin;
 }
 async function load(){
- const [a,b,c,d,e]=await Promise.all([sb.from("profiles").select("*").order("name"),
-  sb.from("matches").select("*").order("starts_at"),sb.from("availability").select("*"),sb.from("lineup").select("*"),sb.from("payments").select("*")]);
- profiles=a.data||[];matches=b.data||[];avail=c.data||[];lineup=d.data||[];payments=e.data||[];
+ const [a,b,c,d,e,f,g]=await Promise.all([sb.from("profiles").select("*").order("name"),
+  sb.from("matches").select("*").order("starts_at"),sb.from("availability").select("*"),sb.from("lineup").select("*"),sb.from("payments").select("*"),
+  sb.from("polls").select("*").order("starts_at"),sb.from("poll_votes").select("*")]);
+ profiles=a.data||[];matches=b.data||[];avail=c.data||[];lineup=d.data||[];payments=e.data||[];polls=f.data||[];votes=g.data||[];
 }
+const upcomingCount=()=>matches.filter(m=>!m.cancelled&&notStarted(m)).length;
 function render(){
- const t=(k,l)=>`<button class="${tab==k?"act":""}" onclick="tab='${k}';render()">${l}</button>`;
- let h=`<nav>${t("zapasy","Zápasy")}${t("platby","Platby")}${t("tym","Tým")}<a href="${BAMA}" target="_blank"><button>Tabulka PRST ↗</button></a></nav>`;
- h+=tab=="tym"?teamView():tab=="platby"?payView():matchesView();
+ const t=(k,l,b)=>`<button class="${tab==k?"act":""}" onclick="tab='${k}';render()">${l}${b!==undefined?`<span class="badge">${b}</span>`:""}</button>`;
+ let h=`<nav>${t("zapasy","Zápasy",upcomingCount())}${t("pruzkum","Průzkum")}${t("platby","Platby")}${t("tym","Tým")}<a href="${BAMA}" target="_blank"><button>Tabulka PRST ↗</button></a></nav>`;
+ h+=tab=="tym"?teamView():tab=="platby"?payView():tab=="pruzkum"?pollView():matchesView();
  $("app").innerHTML=h;
 }
 function teamView(){return `<div class="card"><h3>Členové týmu (${profiles.length})</h3>`+profiles.map(p=>`<div>${esc(nm(p))} ${p.is_captain?"⭐":""} <small>${esc(p.email)}</small></div>`).join("")+
  `</div><div class="card"><small>Nové hráče přidává kapitán v Supabase → Authentication → Users.</small></div>`}
+
+function pollView(){
+ let h=`<div class="card"><b>Průzkum termínů</b><br><small>Potenciální termíny budoucích zápasů. Odpověz, kdy bys mohl/a hrát.</small></div>`;
+ if(me.is_captain)h+=`<div class="card"><h3>Nový termín</h3>
+ <input id="pdt" type="datetime-local"><input id="pnote" placeholder="Poznámka (např. soupeř, místo) – volitelné">
+ <button onclick="addPoll()">Přidat termín</button></div>`;
+ const now=Date.now();
+ const up=polls.filter(p=>new Date(p.starts_at).getTime()>=now),past=polls.filter(p=>new Date(p.starts_at).getTime()<now).reverse();
+ h+=(up.map(pollCard).join("")||`<div class="card">Žádné nadcházející termíny v průzkumu.</div>`);
+ if(past.length)h+=`<details><summary>Prošlé termíny (${past.length})</summary>${past.map(pollCard).join("")}</details>`;
+ return h;
+}
+function pollCard(p){
+ const vs=votes.filter(v=>v.poll_id==p.id),mine=vs.find(v=>v.user_id==me.id);
+ const n=s=>vs.filter(v=>v.status==s).length;
+ let h=`<div class="card"><b>${fmt(p.starts_at)}</b>${me.is_captain?` <button class="no sm" onclick="delPoll(${p.id})">Smazat</button>`:""}${p.note?"<br><i>"+esc(p.note)+"</i>":""}
+ <div style="margin:6px 0">✅ ${n("yes")} · ❓ ${n("maybe")} · ❌ ${n("no")}</div>
+ <div>Tvoje odpověď: <b>${st(mine)}</b></div>
+ <button onclick="setVote(${p.id},'yes')">Mohu</button><button class="mb" onclick="askVote(${p.id})">Budu vědět do…</button><button class="no" onclick="setVote(${p.id},'no')">Nemohu</button><hr>`;
+ h+=profiles.map(u=>{const v=vs.find(x=>x.user_id==u.id);return `<div>${esc(nm(u))} <span class="tag ${v?v.status:""}">${st(v)}</span></div>`}).join("");
+ return h+"</div>";
+}
+async function addPoll(){
+ const dt=$("pdt").value;if(!dt)return alert("Vyplň termín.");
+ const {error}=await sb.from("polls").insert({starts_at:new Date(dt).toISOString(),note:$("pnote").value});
+ if(error)return alert(error.message);await load();render();
+}
+async function delPoll(id){if(!confirm("Smazat termín z průzkumu?"))return;const {error}=await sb.from("polls").delete().eq("id",id);if(error)alert(error.message);await load();render()}
+async function askVote(id){const k=prompt("Do kdy budeš vědět? (např. čtvrtek 18:00)");if(k)setVote(id,"maybe",k)}
+async function setVote(id,s,k=null){const {error}=await sb.from("poll_votes").upsert({poll_id:id,user_id:me.id,status:s,know_by:k});if(error)alert(error.message);await load();render()}
+
 function owed(uid){
  const ms=matches.filter(m=>inLineup(m.id,uid)&&isDue(m));
  let due=0,paid=0;ms.forEach(m=>{due+=m.fee;if(isPaid(m.id,uid))paid+=m.fee});
@@ -129,7 +164,7 @@ function matchesView(){
 }
 function matchCard(m){
  const av=avail.filter(a=>a.match_id==m.id),mine=av.find(a=>a.user_id==me.id),lu=lineup.filter(l=>l.match_id==m.id),due=isDue(m),x=m.cancelled;
- let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small>${me.is_captain?` <button class="no" style="padding:2px 8px;font-size:13px" onclick="delMatch(${m.id})">Smazat</button>`:""}<br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
+ let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small>${me.is_captain?` <button class="no sm" onclick="delMatch(${m.id})">Smazat</button>`:""}<br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
  if(x)h+=`<div class="banner">❌ ZÁPAS ZRUŠEN – platba se nevyžaduje</div>`;
  else h+=`<div style="margin:6px 0">Tvoje odpověď: <b>${st(mine)}</b></div>
  <button onclick="setAv(${m.id},'yes')">Mohu</button><button class="mb" onclick="askMaybe(${m.id})">Budu vědět do…</button><button class="no" onclick="setAv(${m.id},'no')">Nemohu</button>`;
@@ -142,14 +177,13 @@ function matchCard(m){
   const others=lu.filter(l=>l.user_id!=me.id);
   if(due&&others.length)h+=`<details open><summary>Platby ostatních hráčů</summary>`+others.map(l=>payRow(m,l.user_id,true)).join("")+`</details>`;
   h+=`<button onclick="shareSig(${m.id})">${x?"Sdílet zrušení do Signalu":"Sdílet do Signalu"}</button>`;
-  if(notStarted(m))h+=x?`<button class="mb" onclick="setCancel(${m.id},false)">Obnovit zápas</button>`:`<button class="mb" onclick="setCancel(${m.id},true)">Zrušit zápas</button>`;
-
+  if(x&&notStarted(m))h+=`<button class="mb" onclick="setCancel(${m.id},false)">Obnovit zápas</button>`;
  }
  return h+"</div>";
 }
 async function setCancel(id,on){
  const m=matches.find(z=>z.id==id);
- if(!notStarted(m))return alert("Zápas už začal, zrušit ho nelze.");
+ if(!notStarted(m))return alert("Zápas už začal, změnu nelze provést.");
  if(!confirm(on?"Opravdu zrušit zápas "+title(m)+"?":"Obnovit zrušený zápas?"))return;
  const {error}=await sb.from("matches").update({cancelled:on}).eq("id",id);
  if(error)alert(error.message);await load();render();
@@ -181,7 +215,7 @@ async function refresh(){
  const ae=document.activeElement;
  if(ae&&["INPUT","SELECT","TEXTAREA"].includes(ae.tagName)&&ae.type!=="checkbox")return;
  await load();
- const snap=JSON.stringify([profiles,matches,avail,lineup,payments,matches.map(isDue),matches.map(notStarted)]);
+ const snap=JSON.stringify([profiles,matches,avail,lineup,payments,polls,votes,matches.map(isDue),matches.map(notStarted)]);
  if(snap!==lastSnap){lastSnap=snap;render()}
 }
 sb.channel("zmeny").on("postgres_changes",{event:"*",schema:"public"},()=>refresh()).subscribe();
