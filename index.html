@@ -136,9 +136,10 @@ function pollView(){
  return h;
 }
 function pollCard(p){
+ if(editP===p.id)return editPollForm(p);
  const vs=votes.filter(v=>v.poll_id==p.id),mine=vs.find(v=>v.user_id==me.id);
  const n=s=>vs.filter(v=>v.status==s).length;
- let h=`<div class="card"><b>${fmt(p.starts_at)}</b>${me.is_captain?` <button class="no sm" onclick="delPoll(${p.id})">Smazat</button>`:""}${p.note?"<br><i>"+esc(p.note)+"</i>":""}
+ let h=`<div class="card"><b>${fmt(p.starts_at)}</b>${me.is_captain?` <button class="sec sm" onclick="editP=${p.id};render()">Upravit</button> <button class="no sm" onclick="delPoll(${p.id})">Smazat</button>`:""}${p.note?"<br><i>"+esc(p.note)+"</i>":""}
  <div style="margin:6px 0">✅ ${n("yes")} · ❓ ${n("maybe")} · ❌ ${n("no")}</div>
  <div>Tvoje odpověď: <b>${st(mine)}</b></div>
  <button onclick="setVote(${p.id},'yes')">Mohu</button><button class="mb" onclick="askVote(${p.id})">Budu vědět do…</button><button class="no" onclick="setVote(${p.id},'no')">Nemohu</button><hr>`;
@@ -156,7 +157,53 @@ async function addPoll(){
 async function delPoll(id){if(!confirm("Smazat termín z průzkumu?"))return;const {error}=await sb.from("polls").delete().eq("id",id);if(error)alert(error.message);await load();render()}
 async function askVote(id){const k=prompt("Do kdy budeš vědět? (např. čtvrtek 18:00)");if(k)setVote(id,"maybe",k)}
 async function setVote(id,s,k=null){const {error}=await sb.from("poll_votes").upsert({poll_id:id,user_id:me.id,status:s,know_by:k});if(error)alert(error.message);await load();render()}
+let editM=null,editP=null;
+const toLocal=d=>{const x=new Date(d);x.setMinutes(x.getMinutes()-x.getTimezoneOffset());return x.toISOString().slice(0,16)};
 
+function editMatchForm(m){
+ return `<div class="card"><h3>Upravit zápas</h3>
+ <div class="banner" style="background:#e65100">Po uložení se smažou všechny odpovědi i sestava a hráči budou hlasovat znovu.</div>
+ <input id="eo" value="${esc(m.opponent)}">
+ <select id="eh"><option value="1" ${m.home?"selected":""}>Doma</option><option value="0" ${m.home?"":"selected"}>Venku</option></select>
+ <input id="ed" type="datetime-local" value="${toLocal(m.starts_at)}">
+ <input id="ef" type="number" value="${m.fee}">
+ <input id="en" value="${esc(m.note||"")}" placeholder="Poznámka (volitelné)">
+ <button onclick="saveMatch(${m.id})">Uložit změny</button><button class="sec" onclick="editM=null;render()">Zrušit</button></div>`;
+}
+async function saveMatch(id){
+ const opp=$("eo").value.trim(),dt=$("ed").value,home=$("eh").value=="1",fee=$("ef").value;
+ if(!opp||!dt||fee==="")return alert("Vyplň soupeře, termín i poplatek.");
+ const m=matches.find(z=>z.id==id);
+ if(!notStarted(m))return alert("Zápas už začal, upravit ho nelze.");
+ if(!confirm("Uložit změny? Smažou se všechny odpovědi i sestava a hráči budou hlasovat znovu."))return;
+ const iso=new Date(dt).toISOString();
+ const r1=await sb.from("availability").delete().eq("match_id",id);
+ const r2=await sb.from("lineup").delete().eq("match_id",id);
+ const r3=await sb.from("matches").update({opponent:opp,home,starts_at:iso,fee:+fee,note:$("en").value}).eq("id",id);
+ const err=r1.error||r2.error||r3.error;
+ if(err)return alert("Chyba: "+err.message);
+ notify("match_changed",{id,opponent:opp,home,starts_at:iso,fee:+fee});
+ editM=null;await load();render();
+}
+function editPollForm(p){
+ return `<div class="card"><h3>Upravit termín</h3>
+ <div class="banner" style="background:#e65100">Po uložení se smažou všechny hlasy a hráči budou hlasovat znovu.</div>
+ <input id="epd" type="datetime-local" value="${toLocal(p.starts_at)}">
+ <input id="epn" value="${esc(p.note||"")}" placeholder="Poznámka (volitelné)">
+ <button onclick="savePoll(${p.id})">Uložit změny</button><button class="sec" onclick="editP=null;render()">Zrušit</button></div>`;
+}
+async function savePoll(id){
+ const dt=$("epd").value,note=$("epn").value;
+ if(!dt)return alert("Vyplň termín.");
+ if(!confirm("Uložit změny? Smažou se všechny hlasy a hráči budou hlasovat znovu."))return;
+ const iso=new Date(dt).toISOString();
+ const r1=await sb.from("poll_votes").delete().eq("poll_id",id);
+ const r2=await sb.from("polls").update({starts_at:iso,note}).eq("id",id);
+ const err=r1.error||r2.error;
+ if(err)return alert("Chyba: "+err.message);
+ notify("poll_changed",{starts_at:iso,note});
+ editP=null;await load();render();
+}
 function owed(uid){
  const ms=matches.filter(m=>inLineup(m.id,uid)&&isDue(m));
  let due=0,paid=0;ms.forEach(m=>{due+=m.fee;if(isPaid(m.id,uid))paid+=m.fee});
@@ -166,7 +213,7 @@ function payView(){
  const o=owed(me.id);
  const pending=matches.filter(m=>!m.cancelled&&inLineup(m.id,me.id)&&!isDue(m));
  let h=`<div class="card"><h3>Moje platby</h3><div>Celkem k úhradě: <b>${kc(o.due)}</b></div><div>Zaplaceno: <b>${kc(o.paid)}</b></div>
- <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div>${me.is_captain?`<button onclick="shareDebts()">Připravit zprávu o dluzích do Signalu</button>`:""}</div>`;
+ <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div>${me.is_captain?`<button onclick="shareDebts()">Sdílet dluhy do Signalu</button>`:""}</div>`;
  h+=`<div class="card">`+(o.ms.length?o.ms.slice().reverse().map(m=>payRow(m,me.id,false)).join(""):"Zatím nemáš žádnou splatnou platbu.")+`</div>`;
  if(pending.length)h+=`<div class="card"><b>Připravované platby</b>`+pending.map(m=>`<div class="pay w">${esc(title(m))} · ${kc(m.fee)}<br><small>Splatnost od ${fmt(dueFrom(m))}</small></div>`).join("")+`</div>`;
  if(me.is_captain){
@@ -199,8 +246,9 @@ function matchesView(){
  return h;
 }
 function matchCard(m){
+ if(editM===m.id)return editMatchForm(m);
  const av=avail.filter(a=>a.match_id==m.id),mine=av.find(a=>a.user_id==me.id),lu=lineup.filter(l=>l.match_id==m.id),due=isDue(m),x=m.cancelled;
- let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small>${me.is_captain?` <button class="no sm" onclick="delMatch(${m.id})">Smazat</button>`:""}<br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
+ let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small>${me.is_captain?` <button class="sec sm" onclick="editM=${m.id};render()" style="display:${notStarted(m)?"inline-block":"none"}">Upravit</button> <button class="no sm" onclick="delMatch(${m.id})">Smazat</button>`:""}<br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
  if(x)h+=`<div class="banner">❌ ZÁPAS ZRUŠEN – platba se nevyžaduje</div>`;
  else h+=`<div style="margin:6px 0">Tvoje odpověď: <b>${st(mine)}</b></div>
  <button onclick="setAv(${m.id},'yes')">Mohu</button><button class="mb" onclick="askMaybe(${m.id})">Budu vědět do…</button><button class="no" onclick="setAv(${m.id},'no')">Nemohu</button>`;
@@ -263,7 +311,7 @@ function shareDebts(){
 }
 let lastSnap="";
 async function refresh(){
- if(!me)return;
+ if(!me||editM||editP)return;
  const ae=document.activeElement;
  if(ae&&["INPUT","SELECT","TEXTAREA"].includes(ae.tagName)&&ae.type!=="checkbox")return;
  await load();
