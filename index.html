@@ -24,6 +24,7 @@ nav button.act{background:#3b2a80;outline:2px solid #EEF749}
 </style></head><body>
 <header><b>🏓 Slušnej oddíl</b><span><span id="who"></span> <button id="lo" onclick="logout()" style="display:none">Odhlásit</button></span></header><main id="app">Načítám…</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script> 
 <script>
 const sb=supabase.createClient("https://tqdfhjldhpyuifxdncwr.supabase.co","sb_publishable_De3h2q781Wc9R9Yc_spZAQ_D-qZ00A0");
 const BAMA="https://www.bamasoft.com/prst/sttVYpr.php?SOU=2T";
@@ -251,7 +252,16 @@ async function delAbs(id){
  if(error)alert(error.message);
  await load();render();
 }
-
+const IBAN="CZ8501000000003288390207";
+function qrPay(amount,name){
+ try{
+  const ascii=s=>(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^A-Za-z0-9 ]/g,"").toUpperCase();
+  const msg=("STARTOVNE "+ascii(name)).slice(0,60);
+  const spd="SPD*1.0*ACC:"+IBAN+"*AM:"+Number(amount).toFixed(2)+"*CC:CZK*MSG:"+msg;
+  const qr=qrcode(0,"M");qr.addData(spd);qr.make();
+  return `<div style="text-align:center;margin-top:8px"><img alt="QR platba" src="${qr.createDataURL(6,4)}" style="width:220px;height:220px;max-width:100%;image-rendering:pixelated"><br><small>QR platba: ${kc(amount)} na 3288390207/0100</small></div>`;
+ }catch(e){return ""}
+}
 function owed(uid){
  const ms=matches.filter(m=>inLineup(m.id,uid)&&isDue(m));
  let due=0,paid=0;ms.forEach(m=>{due+=m.fee;if(isPaid(m.id,uid))paid+=m.fee});
@@ -261,7 +271,7 @@ function payView(){
  const o=owed(me.id);
  const pending=matches.filter(m=>!m.cancelled&&inLineup(m.id,me.id)&&!isDue(m));
  let h=`<div class="card"><h3>Moje platby</h3><div>Celkem k úhradě: <b>${kc(o.due)}</b></div><div>Zaplaceno: <b>${kc(o.paid)}</b></div>
- <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div>${me.is_captain?`<button onclick="shareDebts()">Sdílet dluhy do Signalu</button>`:""}</div>`;
+ <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div>${me.is_captain?`<button onclick="shareDebts()">Sdílet dluhy do Signalu</button>`:""}<p style="margin:10px 0 4px">Uhradit můžete na účet <b>3288390207/0100</b> nebo Revolutem.</p>${o.left>0?qrPay(o.left,nm(me)):""}</div>`;
  h+=`<div class="card">`+(o.ms.length?o.ms.slice().reverse().map(m=>payRow(m,me.id,false)).join(""):"Zatím nemáš žádnou splatnou platbu.")+`</div>`;
  if(pending.length)h+=`<div class="card"><b>Připravované platby</b>`+pending.map(m=>`<div class="pay w">${esc(title(m))} · ${kc(m.fee)}<br><small>Splatnost od ${fmt(dueFrom(m))}</small></div>`).join("")+`</div>`;
  if(me.is_captain){
