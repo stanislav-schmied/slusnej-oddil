@@ -7,6 +7,8 @@ header{background:#5641AE;color:#EEF749;padding:10px 16px;display:flex;justify-c
 header button{background:#EEF749;color:#3b2a80;padding:6px 10px}
 main{max-width:720px;margin:0 auto;padding:12px}
 .card{background:#fff;border-radius:10px;padding:12px;margin:10px 0;box-shadow:0 1px 3px #0002}
+.card.x{background:#eee;opacity:.85}
+.banner{background:#b71c1c;color:#fff;font-weight:bold;padding:6px 10px;border-radius:6px;margin:6px 0}
 button{background:#5641AE;color:#fff;border:0;border-radius:6px;padding:8px 12px;margin:2px;font-size:15px;cursor:pointer}
 button.sec{background:#777}button.no{background:#b71c1c}button.mb{background:#e65100}
 input,select,textarea{padding:8px;margin:3px 0;width:100%;box-sizing:border-box;font-size:15px}
@@ -35,7 +37,8 @@ const title=m=>m.home?TEAM+" vs "+m.opponent:m.opponent+" vs "+TEAM;
 const st=a=>a?({yes:"✅ Mohu",no:"❌ Nemohu",maybe:"❓ Budu vědět do"+(a.know_by?": "+esc(a.know_by):"")}[a.status]):"nezadáno";
 const isPaid=(mid,uid)=>payments.some(p=>p.match_id==mid&&p.user_id==uid);
 const dueFrom=m=>new Date(new Date(m.starts_at).getTime()+DELAY_MIN*60000);
-const isDue=m=>Date.now()>=dueFrom(m).getTime();
+const isDue=m=>!m.cancelled&&Date.now()>=dueFrom(m).getTime();
+const notStarted=m=>Date.now()<new Date(m.starts_at).getTime();
 const inLineup=(mid,uid)=>lineup.some(l=>l.match_id==mid&&l.user_id==uid);
 const kc=n=>n.toLocaleString("cs-CZ")+" Kč";
 
@@ -90,7 +93,7 @@ function owed(uid){
 }
 function payView(){
  const o=owed(me.id);
- const pending=matches.filter(m=>inLineup(m.id,me.id)&&!isDue(m));
+ const pending=matches.filter(m=>!m.cancelled&&inLineup(m.id,me.id)&&!isDue(m));
  let h=`<div class="card"><h3>Moje platby</h3><div>Celkem k úhradě: <b>${kc(o.due)}</b></div><div>Zaplaceno: <b>${kc(o.paid)}</b></div>
  <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div></div>`;
  h+=`<div class="card">`+(o.ms.length?o.ms.slice().reverse().map(m=>payRow(m,me.id,false)).join(""):"Zatím nemáš žádnou splatnou platbu.")+`</div>`;
@@ -125,20 +128,31 @@ function matchesView(){
  return h;
 }
 function matchCard(m){
- const av=avail.filter(a=>a.match_id==m.id),mine=av.find(a=>a.user_id==me.id),lu=lineup.filter(l=>l.match_id==m.id),due=isDue(m);
- let h=`<div class="card"><b>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small><br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}
- <div style="margin:6px 0">Tvoje odpověď: <b>${st(mine)}</b></div>
- <button onclick="setAv(${m.id},'yes')">Mohu</button><button class="mb" onclick="askMaybe(${m.id})">Budu vědět do…</button><button class="no" onclick="setAv(${m.id},'no')">Nemohu</button><hr>`;
- h+=profiles.map(p=>{const a=av.find(x=>x.user_id==p.id);const inl=lu.find(l=>l.user_id==p.id);
-  return `<div>${me.is_captain?`<input type="checkbox" style="width:auto" ${inl?"checked":""} onchange="setLu(${m.id},'${p.id}',this.checked)"> `:(inl?"🏓 ":"")}${esc(nm(p))} <span class="tag ${a?a.status:""}">${st(a)}</span>${inl&&due?` <span class="tag ${isPaid(m.id,p.id)?"paid":"unpaid"}">${isPaid(m.id,p.id)?"zaplaceno":"nezaplaceno"}</span>`:""}</div>`}).join("");
+ const av=avail.filter(a=>a.match_id==m.id),mine=av.find(a=>a.user_id==me.id),lu=lineup.filter(l=>l.match_id==m.id),due=isDue(m),x=m.cancelled;
+ let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small><br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
+ if(x)h+=`<div class="banner">❌ ZÁPAS ZRUŠEN – platba se nevyžaduje</div>`;
+ else h+=`<div style="margin:6px 0">Tvoje odpověď: <b>${st(mine)}</b></div>
+ <button onclick="setAv(${m.id},'yes')">Mohu</button><button class="mb" onclick="askMaybe(${m.id})">Budu vědět do…</button><button class="no" onclick="setAv(${m.id},'no')">Nemohu</button>`;
+ h+=`<hr>`;
+ h+=profiles.map(p=>{const a=av.find(y=>y.user_id==p.id);const inl=lu.find(l=>l.user_id==p.id);
+  return `<div>${me.is_captain&&!x?`<input type="checkbox" style="width:auto" ${inl?"checked":""} onchange="setLu(${m.id},'${p.id}',this.checked)"> `:(inl?"🏓 ":"")}${esc(nm(p))} <span class="tag ${a?a.status:""}">${st(a)}</span>${inl&&due?` <span class="tag ${isPaid(m.id,p.id)?"paid":"unpaid"}">${isPaid(m.id,p.id)?"zaplaceno":"nezaplaceno"}</span>`:""}</div>`}).join("");
  h+=`<div style="margin-top:6px">Sestava: <b>${lu.length}</b>/4 ${lu.length>4?"⚠️ víc než 4!":""}</div>`;
- if(inLineup(m.id,me.id))h+=payRow(m,me.id,false);
+ if(!x&&inLineup(m.id,me.id))h+=payRow(m,me.id,false);
  if(me.is_captain){
   const others=lu.filter(l=>l.user_id!=me.id);
   if(due&&others.length)h+=`<details open><summary>Platby ostatních hráčů</summary>`+others.map(l=>payRow(m,l.user_id,true)).join("")+`</details>`;
-  h+=`<button onclick="shareSig(${m.id})">Sdílet do Signalu</button><button class="no" onclick="delMatch(${m.id})">Smazat</button>`;
+  h+=`<button onclick="shareSig(${m.id})">${x?"Sdílet zrušení do Signalu":"Sdílet do Signalu"}</button>`;
+  if(notStarted(m))h+=x?`<button class="mb" onclick="setCancel(${m.id},false)">Obnovit zápas</button>`:`<button class="mb" onclick="setCancel(${m.id},true)">Zrušit zápas</button>`;
+  h+=`<button class="no" onclick="delMatch(${m.id})">Smazat</button>`;
  }
  return h+"</div>";
+}
+async function setCancel(id,on){
+ const m=matches.find(z=>z.id==id);
+ if(!notStarted(m))return alert("Zápas už začal, zrušit ho nelze.");
+ if(!confirm(on?"Opravdu zrušit zápas "+title(m)+"?":"Obnovit zrušený zápas?"))return;
+ const {error}=await sb.from("matches").update({cancelled:on}).eq("id",id);
+ if(error)alert(error.message);await load();render();
 }
 async function addMatch(){
  const opp=$("opp").value.trim(),dt=$("dt").value;let fee=$("fee").value;const home=$("home").value=="1";
@@ -147,7 +161,7 @@ async function addMatch(){
  const {error}=await sb.from("matches").insert({opponent:opp,home,starts_at:new Date(dt).toISOString(),fee:+fee,note:$("note").value});
  if(error)return alert(error.message);await load();render();
 }
-async function delMatch(id){if(!confirm("Smazat zápas?"))return;await sb.from("matches").delete().eq("id",id);await load();render()}
+async function delMatch(id){if(!confirm("Smazat zápas úplně (včetně plateb)?"))return;await sb.from("matches").delete().eq("id",id);await load();render()}
 async function askMaybe(mid){const k=prompt("Do kdy budeš vědět? (např. čtvrtek 18:00)");if(k)setAv(mid,"maybe",k)}
 async function setAv(mid,s,k=null){const {error}=await sb.from("availability").upsert({match_id:mid,user_id:me.id,status:s,know_by:k});if(error)alert(error.message);await load();render()}
 async function setLu(mid,uid,on){
@@ -157,7 +171,8 @@ async function setLu(mid,uid,on){
 }
 function shareSig(mid){
  const m=matches.find(x=>x.id==mid);
- const txt=["🏓 "+title(m)+" ("+(m.home?"doma":"venku")+")",fmt(m.starts_at),"Poplatek: "+m.fee+" Kč","Prosím potvrďte v aplikaci: "+location.origin].join("\n");
+ const txt=m.cancelled?["❌ ZRUŠENO: "+title(m),fmt(m.starts_at),"Zápas se nehraje, platit nic nemusíte."].join("\n")
+  :["🏓 "+title(m)+" ("+(m.home?"doma":"venku")+")",fmt(m.starts_at),"Poplatek: "+m.fee+" Kč","Prosím potvrďte v aplikaci: "+location.origin].join("\n");
  if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Text zkopírován, vlož ho do Signalu.")}
 }
 let lastSnap="";
@@ -166,7 +181,7 @@ async function refresh(){
  const ae=document.activeElement;
  if(ae&&["INPUT","SELECT","TEXTAREA"].includes(ae.tagName)&&ae.type!=="checkbox")return;
  await load();
- const snap=JSON.stringify([profiles,matches,avail,lineup,payments,matches.map(isDue)]);
+ const snap=JSON.stringify([profiles,matches,avail,lineup,payments,matches.map(isDue),matches.map(notStarted)]);
  if(snap!==lastSnap){lastSnap=snap;render()}
 }
 sb.channel("zmeny").on("postgres_changes",{event:"*",schema:"public"},()=>refresh()).subscribe();
