@@ -167,7 +167,7 @@ function editMatchForm(m){
  <input id="eo" value="${esc(m.opponent)}">
  <select id="eh"><option value="1" ${m.home?"selected":""}>Doma</option><option value="0" ${m.home?"":"selected"}>Venku</option></select>
  <input id="ed" type="datetime-local" value="${toLocal(m.starts_at)}">
- <input id="ef" type="number" value="${m.fee}">
+ <input id="ef" type="number" value="${m.fee}" placeholder="Startovné na hráče (Kč)">
  <input id="en" value="${esc(m.note||"")}" placeholder="Poznámka (volitelné)">
  <button onclick="saveMatch(${m.id})">Uložit změny</button><button class="sec" onclick="editM=null;render()">Zrušit</button></div>`;
 }
@@ -285,7 +285,7 @@ function matchesView(){
  let h="";
  if(me.is_captain)h+=`<div class="card"><h3>Nový zápas</h3>
  <input id="opp" placeholder="Soupeř"><select id="home"><option value="1">Doma</option><option value="0">Venku</option></select>
- <input id="dt" type="datetime-local"><input id="fee" type="number" placeholder="Poplatek na hráče (Kč) – prázdné = doma 190, venku 160">
+ <input id="dt" type="datetime-local"><input id="fee" type="numbplaceholder="Startovné na hráče (Kč) – prázdné = doma 190, venku 160">
  <input id="note" placeholder="Poznámka (volitelné)"><button onclick="addMatch()">Přidat zápas</button></div>`;
  const now=Date.now()-6*3600e3;
  const up=matches.filter(m=>new Date(m.starts_at)>=now),past=matches.filter(m=>new Date(m.starts_at)<now).reverse();
@@ -296,7 +296,7 @@ function matchesView(){
 function matchCard(m){
  if(editM===m.id)return editMatchForm(m);
  const lu=lineup.filter(l=>l.match_id==m.id),due=isDue(m),x=m.cancelled;
- let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small>${me.is_captain?` <button class="sec sm" onclick="editM=${m.id};render()" style="display:${notStarted(m)?"inline-block":"none"}">Upravit</button> <button class="no sm" onclick="delMatch(${m.id})">Smazat</button>`:""}<br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
+ let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small>${me.is_captain?` <button class="sec sm" onclick="editM=${m.id};render()" style="display:${notStarted(m)?"inline-block":"none"}">Upravit</button> <button class="no sm" onclick="delMatch(${m.id})">Smazat</button>`:""}<br>${fmt(m.starts_at)} · startovné ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
  if(x)h+=`<div class="banner">❌ ZÁPAS ZRUŠEN – platba se nevyžaduje</div>`;
  h+=`<hr><b>Nominace:</b> <span>${lu.length}/4 ${lu.length>4?"⚠️ víc než 4!":""}</span>`;
  h+=profiles.map(p=>{
@@ -345,7 +345,7 @@ function shareSig(mid){
  const m=matches.find(x=>x.id==mid);
  const names=lineup.filter(l=>l.match_id==mid).map(l=>nm(profiles.find(p=>p.id==l.user_id)));
  const txt=m.cancelled?["❌ ZRUŠENO: "+title(m),fmt(m.starts_at),"Zápas se nehraje, platit nic nemusíte."].join("\n")
-  :["🏓 "+title(m)+" ("+(m.home?"doma":"venku")+")",fmt(m.starts_at),"Poplatek: "+m.fee+" Kč","Nominace: "+(names.length?names.join(", "):"zatím nenominováno"),"Detaily v aplikaci: "+location.origin].join("\n");
+  :["🏓 "+title(m)+" ("+(m.home?"doma":"venku")+")",fmt(m.starts_at),"Nominace: "+(names.length?names.join(", "):"zatím nenominováno"),"Detaily v aplikaci: "+location.origin].join("\n");
  if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Text zkopírován, vlož ho do Signalu.")}
 }
 function shareDebts(){
@@ -358,7 +358,7 @@ function shareDebts(){
   lines.push("• "+nm(p)+": "+kc(sum)+" ("+det+")");
  });
  if(!lines.length)return alert("Nikdo nemá nezaplacený dluh. 🎉");
- const txt=["💰 Slušnej oddíl – nezaplacené poplatky",...lines,"Celkem: "+kc(total),"Účet: 3288390207/0100 (lze platit i přes Revolut)","Po zaplacení prosím potvrďte v aplikaci: "+location.origin].join("\n");
+ const txt=["💰 Slušnej oddíl – nezaplacené startovné",...lines,"Celkem: "+kc(total),"Účet: 3288390207/0100 (lze platit i přes Revolut)","Po zaplacení prosím potvrďte v aplikaci: "+location.origin].join("\n");
  if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Zpráva zkopírována, vlož ji do Signalu.")}
 }
 let lastSnap="";
