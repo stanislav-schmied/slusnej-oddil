@@ -271,11 +271,11 @@ function payView(){
  const o=owed(me.id);
  const pending=matches.filter(m=>!m.cancelled&&inLineup(m.id,me.id)&&!isDue(m));
  let h=`<div class="card"><h3>Moje platby</h3><div>Celkem k úhradě: <b>${kc(o.due)}</b></div><div>Zaplaceno: <b>${kc(o.paid)}</b></div>
- <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div>${me.is_captain?`<button onclick="shareDebts()">Sdílet dluhy do Signalu</button>`:""}<p style="margin:10px 0 4px">Uhradit můžete na účet <b>3288390207/0100</b> nebo Revolutem.</p>${o.left>0?qrPay(o.left,nm(me)):""}</div>`;
+ <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div><p style="margin:10px 0 4px">Uhradit můžete na účet <b>3288390207/0100</b> nebo Revolutem.</p>${o.left>0?qrPay(o.left,nm(me)):""}</div>`;
  h+=`<div class="card">`+(o.ms.length?o.ms.slice().reverse().map(m=>payRow(m,me.id,false)).join(""):"Zatím nemáš žádnou splatnou platbu.")+`</div>`;
  if(pending.length)h+=`<div class="card"><b>Připravované platby</b>`+pending.map(m=>`<div class="pay w">${esc(title(m))} · ${kc(m.fee)}<br><small>Splatnost od ${fmt(dueFrom(m))}</small></div>`).join("")+`</div>`;
  if(me.is_captain){
-  h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{const q=owed(p.id);return `<div>${esc(nm(p))}: zbývá <b style="color:${q.left>0?"#b71c1c":"#2e7d32"}">${kc(q.left)}</b> <small>(z ${kc(q.due)})</small></div>`}).join("")+`</div>`;
+  h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{const q=owed(p.id);return `<div>${esc(nm(p))}: zbývá <b style="color:${q.left>0?"#b71c1c":"#2e7d32"}">${kc(q.left)}</b> <small>(z ${kc(q.due)})</small></div>`}).join("")+`<button onclick="shareDebts()">Sdílet dluhy do Signalu</button></div>`;
  }
  return h;
 }
