@@ -83,6 +83,7 @@ async function load(){
   sb.from("polls").select("*").order("starts_at"),sb.from("poll_votes").select("*")]);
  profiles=a.data||[];matches=b.data||[];avail=c.data||[];lineup=d.data||[];payments=e.data||[];polls=f.data||[];votes=g.data||[];
  const ab=await sb.from("absences").select("*").order("from_date");absences=ab.data||[];
+ const pr=await sb.from("payment_requests").select("*").order("created_at");payReqs=pr.data||[];
 }
 const upcomingCount=()=>matches.filter(m=>!m.cancelled&&notStarted(m)).length;
 const upcomingPolls=()=>polls.filter(p=>new Date(p.starts_at).getTime()>=Date.now()).length;
@@ -262,19 +263,55 @@ function qrPay(amount,name){
   return `<div style="text-align:center;margin-top:8px"><img alt="QR platba" src="${qr.createDataURL(6,4)}" style="width:220px;height:220px;max-width:100%;image-rendering:pixelated"><br><small>QR platba: ${kc(amount)} na 3288390207/0100</small></div>`;
  }catch(e){return ""}
 }
+let payReqs=[];
 function owed(uid){
  const ms=matches.filter(m=>inLineup(m.id,uid)&&isDue(m));
- let due=0,paid=0;ms.forEach(m=>{due+=m.fee;if(isPaid(m.id,uid))paid+=m.fee});
- return {ms,due,paid,left:due-paid};
+ const rq=payReqs.filter(r=>r.user_id==uid);
+ let due=0,paid=0;
+ ms.forEach(m=>{due+=m.fee;if(isPaid(m.id,uid))paid+=m.fee});
+ rq.forEach(r=>{due+=r.amount;if(r.paid)paid+=r.amount});
+ return {ms,rq,due,paid,left:due-paid};
+}
+function reqRow(r,showName){
+ const u=profiles.find(x=>x.id==r.user_id),can=r.user_id==me.id||me.is_captain;
+ return `<div class="pay ${r.paid?"p":"u"}">${showName?esc(nm(u))+" – ":""}<b>${esc(r.note)}</b> <small>${fmt(r.created_at)}</small><br>${kc(r.amount)} <span class="tag ${r.paid?"paid":"unpaid"}">${r.paid?"ZAPLACENO":"NEZAPLACENO"}</span>
+ ${can?(r.paid?`<button class="sec" onclick="setReqPaid(${r.id},false)">Vzít zpět</button>`:`<button onclick="setReqPaid(${r.id},true)">Potvrdit zaplacení</button>`):""}${me.is_captain?` <button class="no sm" onclick="delReq(${r.id})">Smazat</button>`:""}</div>`;
+}
+async function addReq(){
+ const u=$("rqu").value,a=parseInt($("rqa").value,10),n=$("rqn").value.trim();
+ if(!(a>0))return alert("Zadej částku v Kč.");
+ if(!n)return alert("Napiš do poznámky, za co platba je.");
+ const ids=u=="all"?profiles.map(p=>p.id):[u];
+ const {error}=await sb.from("payment_requests").insert(ids.map(id=>({user_id:id,amount:a,note:n})));
+ if(error)return alert(error.message);
+ notify("payment_request",{user_ids:ids,amount:a,note:n});
+ await load();render();
+}
+async function setReqPaid(id,on){
+ if(!on&&!confirm("Zrušit potvrzení platby?"))return;
+ const {error}=await sb.from("payment_requests").update({paid:on}).eq("id",id);
+ if(error)alert(error.message);
+ await load();render();
+}
+async function delReq(id){
+ if(!confirm("Smazat výzvu k platbě?"))return;
+ const {error}=await sb.from("payment_requests").delete().eq("id",id);
+ if(error)alert(error.message);
+ await load();render();
 }
 function payView(){
  const o=owed(me.id);
  const pending=matches.filter(m=>!m.cancelled&&inLineup(m.id,me.id)&&!isDue(m));
  let h=`<div class="card"><h3>Moje platby</h3><div>Celkem k úhradě: <b>${kc(o.due)}</b></div><div>Zaplaceno: <b>${kc(o.paid)}</b></div>
  <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div><p style="margin:10px 0 4px">Uhradit můžete na účet <b>3288390207/0100</b> nebo Revolutem.</p>${o.left>0?qrPay(o.left,nm(me)):""}</div>`;
- h+=`<div class="card">`+(o.ms.length?o.ms.slice().reverse().map(m=>payRow(m,me.id,false)).join(""):"Zatím nemáš žádnou splatnou platbu.")+`</div>`;
+ h+=`<div class="card">`+(o.ms.length?o.ms.slice().reverse().map(m=>payRow(m,me.id,false)).join(""):"Zatím nemáš žádnou splatnou platbu za zápas.")+`</div>`;
+ if(o.rq.length)h+=`<div class="card"><h3>Další platby</h3>`+o.rq.slice().reverse().map(r=>reqRow(r,false)).join("")+`</div>`;
  if(pending.length)h+=`<div class="card"><b>Připravované platby</b>`+pending.map(m=>`<div class="pay w">${esc(title(m))} · ${kc(m.fee)}<br><small>Splatnost od ${fmt(dueFrom(m))}</small></div>`).join("")+`</div>`;
  if(me.is_captain){
+  h+=`<div class="card"><h3>Nová výzva k platbě</h3><select id="rqu"><option value="all">Všichni hráči</option>${profiles.map(p=>`<option value="${p.id}">${esc(nm(p))}</option>`).join("")}</select>
+  <input id="rqa" type="number" placeholder="Částka (Kč)"><input id="rqn" placeholder="Za co (poznámka)"><button onclick="addReq()">Odeslat výzvu</button></div>`;
+  const allr=payReqs.slice().reverse();
+  if(allr.length)h+=`<div class="card"><h3>Vypsané výzvy</h3>`+allr.map(r=>reqRow(r,true)).join("")+`</div>`;
   h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{const q=owed(p.id);return `<div>${esc(nm(p))}: zbývá <b style="color:${q.left>0?"#b71c1c":"#2e7d32"}">${kc(q.left)}</b> <small>(z ${kc(q.due)})</small></div>`}).join("")+`<button onclick="shareDebts()">Sdílet dluhy do Signalu</button></div>`;
  }
  return h;
@@ -360,10 +397,11 @@ function shareSig(mid){
 function shareDebts(){
  const lines=[];let total=0;
  profiles.forEach(p=>{
-  const un=owed(p.id).ms.filter(m=>!isPaid(m.id,p.id));
-  if(!un.length)return;
-  const sum=un.reduce((s,m)=>s+m.fee,0);total+=sum;
-  const det=un.map(m=>new Date(m.starts_at).toLocaleDateString("cs-CZ",{day:"numeric",month:"numeric"})+" "+m.opponent).join(", ");
+  const o=owed(p.id);
+  const un=o.ms.filter(m=>!isPaid(m.id,p.id)),ur=o.rq.filter(r=>!r.paid);
+  if(!un.length&&!ur.length)return;
+  const sum=un.reduce((s,m)=>s+m.fee,0)+ur.reduce((s,r)=>s+r.amount,0);total+=sum;
+  const det=[...un.map(m=>new Date(m.starts_at).toLocaleDateString("cs-CZ",{day:"numeric",month:"numeric"})+" "+m.opponent),...ur.map(r=>r.note)].join(", ");
   lines.push("• "+nm(p)+": "+kc(sum)+" ("+det+")");
  });
  if(!lines.length)return alert("Nikdo nemá nezaplacený dluh. 🎉");
@@ -376,7 +414,7 @@ async function refresh(){
  const ae=document.activeElement;
  if(ae&&["INPUT","SELECT","TEXTAREA"].includes(ae.tagName)&&ae.type!=="checkbox")return;
  await load();
- const snap=JSON.stringify([profiles,matches,avail,lineup,payments,polls,votes,absences,matches.map(isDue),matches.map(notStarted)]);
+ const snap=JSON.stringify([profiles,matches,avail,lineup,payments,polls,votes,absences,payReqs,matches.map(isDue),matches.map(notStarted)]);
  if(snap!==lastSnap){lastSnap=snap;render()}
 }
 sb.channel("zmeny").on("postgres_changes",{event:"*",schema:"public"},()=>refresh()).subscribe();
