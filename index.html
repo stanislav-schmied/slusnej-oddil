@@ -28,6 +28,7 @@ nav button.act{background:#3b2a80;outline:2px solid #EEF749}
 const sb=supabase.createClient("https://tqdfhjldhpyuifxdncwr.supabase.co","sb_publishable_De3h2q781Wc9R9Yc_spZAQ_D-qZ00A0");
 const BAMA="https://www.bamasoft.com/prst/sttVYpr.php?SOU=2T";
 const TEAM="Slušnej oddíl";
+const VAPID_PUBLIC="BKr0NqTziJJJkinVQKscSqGtV_tF0JVu2_HTN41oN0qdkKZEuufLVdfy3KbRW44-QsxuY5Xg-iVch5r-c1neTkQ";
 const DELAY_MIN=60;
 const $=id=>document.getElementById(id);
 let me=null,profiles=[],matches=[],avail=[],lineup=[],payments=[],polls=[],votes=[],tab="zapasy";
@@ -89,8 +90,39 @@ function render(){
  h+=tab=="tym"?teamView():tab=="platby"?payView():tab=="pruzkum"?pollView():matchesView();
  $("app").innerHTML=h;
 }
-function teamView(){return `<div class="card"><h3>Členové týmu (${profiles.length})</h3>`+profiles.map(p=>`<div>${esc(nm(p))} ${p.is_captain?"⭐":""} <small>${esc(p.email)}</small></div>`).join("")+
+const permState=()=>typeof Notification==="undefined"?"unsupported":Notification.permission;
+function pushCard(){
+ const s=permState();
+ let t=s=="granted"?"✅ Upozornění jsou na tomto zařízení povolená.":s=="denied"?"⛔ Upozornění jsou v prohlížeči zablokovaná. Povol je v nastavení webu.":s=="unsupported"?"ℹ️ Tento prohlížeč upozornění nepodporuje. Na iPhonu přidej aplikaci na plochu (Sdílet → Přidat na plochu) a otevři ji z ikony.":"Upozornění zatím nejsou zapnutá.";
+ return `<div class="card"><h3>Upozornění</h3><p>${t}</p>
+ <button onclick="enablePush()">${s=="granted"?"Znovu zaregistrovat zařízení":"Zapnout upozornění"}</button>
+ ${s=="granted"?`<button class="sec" onclick="testPush()">Poslat zkušební upozornění</button>`:""}</div>`;
+}
+function teamView(){return pushCard()+`<div class="card"><h3>Členové týmu (${profiles.length})</h3>`+profiles.map(p=>`<div>${esc(nm(p))} ${p.is_captain?"⭐":""} <small>${esc(p.email)}</small></div>`).join("")+
  `</div><div class="card"><small>Nové hráče přidává kapitán v Supabase → Authentication → Users.</small></div>`}
+
+function urlB64(s){const p="=".repeat((4-s.length%4)%4),b=(s+p).replace(/-/g,"+").replace(/_/g,"/"),r=atob(b);return Uint8Array.from([...r].map(c=>c.charCodeAt(0)))}
+async function enablePush(){
+ if(!("serviceWorker" in navigator)||!("PushManager" in window)||typeof Notification==="undefined")return alert("Tento prohlížeč upozornění nepodporuje. Na iPhonu přidej aplikaci na plochu a otevři ji z ikony.");
+ const perm=await Notification.requestPermission();
+ if(perm!=="granted"){alert("Upozornění nebyla povolena.");return render()}
+ try{
+  const reg=await navigator.serviceWorker.ready;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:urlB64(VAPID_PUBLIC)});
+  const j=sub.toJSON();
+  await sb.from("push_subscriptions").delete().eq("endpoint",j.endpoint);
+  const {error}=await sb.from("push_subscriptions").insert({endpoint:j.endpoint,user_id:me.id,p256dh:j.keys.p256dh,auth:j.keys.auth});
+  if(error)throw error;
+  alert("Hotovo, upozornění jsou zapnutá.");
+ }catch(e){alert("Chyba: "+(e.message||e))}
+ render();
+}
+async function notify(type,payload={}){
+ try{const {data,error}=await sb.functions.invoke("notify",{body:{type,...payload}});if(error)throw error;return data}
+ catch(e){console.log("notify",e);return null}
+}
+async function testPush(){const r=await notify("test");alert(r&&r.sent?"Odesláno, za chvíli by mělo dorazit.":"Nepodařilo se odeslat (zkontroluj, zda je funkce nasazená).")}
 
 function pollView(){
  let h=`<div class="card"><b>Průzkum termínů</b><br><small>Potenciální termíny budoucích zápasů. Odpověz, kdy bys mohl/a hrát.</small></div>`;
@@ -115,8 +147,11 @@ function pollCard(p){
 }
 async function addPoll(){
  const dt=$("pdt").value;if(!dt)return alert("Vyplň termín.");
- const {error}=await sb.from("polls").insert({starts_at:new Date(dt).toISOString(),note:$("pnote").value});
- if(error)return alert(error.message);await load();render();
+ const iso=new Date(dt).toISOString(),note=$("pnote").value;
+ const {error}=await sb.from("polls").insert({starts_at:iso,note});
+ if(error)return alert(error.message);
+ notify("new_poll",{starts_at:iso,note});
+ await load();render();
 }
 async function delPoll(id){if(!confirm("Smazat termín z průzkumu?"))return;const {error}=await sb.from("polls").delete().eq("id",id);if(error)alert(error.message);await load();render()}
 async function askVote(id){const k=prompt("Do kdy budeš vědět? (např. čtvrtek 18:00)");if(k)setVote(id,"maybe",k)}
@@ -131,7 +166,7 @@ function payView(){
  const o=owed(me.id);
  const pending=matches.filter(m=>!m.cancelled&&inLineup(m.id,me.id)&&!isDue(m));
  let h=`<div class="card"><h3>Moje platby</h3><div>Celkem k úhradě: <b>${kc(o.due)}</b></div><div>Zaplaceno: <b>${kc(o.paid)}</b></div>
- <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div>${me.is_captain?`<button onclick="shareDebts()">Připravit dluhy do Signalu</button>`:""}</div>`;
+ <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div>${me.is_captain?`<button onclick="shareDebts()">Připravit zprávu o dluzích do Signalu</button>`:""}</div>`;
  h+=`<div class="card">`+(o.ms.length?o.ms.slice().reverse().map(m=>payRow(m,me.id,false)).join(""):"Zatím nemáš žádnou splatnou platbu.")+`</div>`;
  if(pending.length)h+=`<div class="card"><b>Připravované platby</b>`+pending.map(m=>`<div class="pay w">${esc(title(m))} · ${kc(m.fee)}<br><small>Splatnost od ${fmt(dueFrom(m))}</small></div>`).join("")+`</div>`;
  if(me.is_captain){
@@ -193,8 +228,11 @@ async function addMatch(){
  const opp=$("opp").value.trim(),dt=$("dt").value;let fee=$("fee").value;const home=$("home").value=="1";
  if(!opp||!dt)return alert("Vyplň soupeře a termín.");
  if(fee==="")fee=home?190:160;
- const {error}=await sb.from("matches").insert({opponent:opp,home,starts_at:new Date(dt).toISOString(),fee:+fee,note:$("note").value});
- if(error)return alert(error.message);await load();render();
+ const iso=new Date(dt).toISOString();
+ const {error}=await sb.from("matches").insert({opponent:opp,home,starts_at:iso,fee:+fee,note:$("note").value});
+ if(error)return alert(error.message);
+ notify("new_match",{opponent:opp,home,starts_at:iso,fee:+fee});
+ await load();render();
 }
 async function delMatch(id){if(!confirm("Smazat zápas úplně (včetně plateb)?"))return;await sb.from("matches").delete().eq("id",id);await load();render()}
 async function askMaybe(mid){const k=prompt("Do kdy budeš vědět? (např. čtvrtek 18:00)");if(k)setAv(mid,"maybe",k)}
