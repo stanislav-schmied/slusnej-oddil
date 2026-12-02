@@ -81,13 +81,14 @@ async function load(){
   sb.from("matches").select("*").order("starts_at"),sb.from("availability").select("*"),sb.from("lineup").select("*"),sb.from("payments").select("*"),
   sb.from("polls").select("*").order("starts_at"),sb.from("poll_votes").select("*")]);
  profiles=a.data||[];matches=b.data||[];avail=c.data||[];lineup=d.data||[];payments=e.data||[];polls=f.data||[];votes=g.data||[];
+ const ab=await sb.from("absences").select("*").order("from_date");absences=ab.data||[];
 }
 const upcomingCount=()=>matches.filter(m=>!m.cancelled&&notStarted(m)).length;
 const upcomingPolls=()=>polls.filter(p=>new Date(p.starts_at).getTime()>=Date.now()).length;
 function render(){
  const t=(k,l,b)=>`<button class="${tab==k?"act":""}" onclick="tab='${k}';render()">${l}${b!==undefined?`<span class="badge">${b}</span>`:""}</button>`;
- let h=`<nav>${t("zapasy","Zápasy",upcomingCount())}${t("pruzkum","Průzkum",upcomingPolls())}${t("platby","Platby")}${t("tym","Tým")}<a href="${BAMA}" target="_blank"><button>Tabulka PRST ↗</button></a></nav>`;
- h+=tab=="tym"?teamView():tab=="platby"?payView():tab=="pruzkum"?pollView():matchesView();
+ let h=`<nav>${t("zapasy","Zápasy",upcomingCount())}${t("pruzkum","Průzkum",upcomingPolls())}${t("platby","Platby")}${t("absence","Absence")}${t("tym","Tým")}<a href="${BAMA}" target="_blank"><button>Tabulka PRST ↗</button></a></nav>`;
+ h+=tab=="tym"?teamView():tab=="platby"?payView():tab=="absence"?absView():tab=="pruzkum"?pollView():matchesView();
  $("app").innerHTML=h;
 }
 const permState=()=>typeof Notification==="undefined"?"unsupported":Notification.permission;
@@ -204,6 +205,53 @@ async function savePoll(id){
  notify("poll_changed",{starts_at:iso,note});
  editP=null;await load();render();
 }
+
+let absences=[],editA=null;
+const dstr=d=>new Date(d+"T12:00:00").toLocaleDateString("cs-CZ",{day:"numeric",month:"numeric",year:"numeric"});
+const pragueDay=iso=>new Date(iso).toLocaleDateString("sv-SE",{timeZone:"Europe/Prague"});
+const absentOn=(uid,iso)=>{const d=pragueDay(iso);return absences.find(a=>a.user_id==uid&&a.from_date<=d&&d<=a.to_date)};
+
+function absView(){
+ const today=pragueDay(new Date());
+ let h=`<div class="card"><b>Absence</b><br><small>Zadej období, kdy nemůžeš hrát. V průzkumu ti pak automaticky nastavíme „Nemohu“ a kapitán tě v tomto termínu nemůže nominovat.</small></div>`;
+ h+=`<div class="card"><h3>Nová absence</h3><label>Od</label><input id="af" type="date" value="${today}"><label>Do</label><input id="at" type="date" value="${today}"><input id="an" placeholder="Poznámka (volitelné)"><button onclick="addAbs()">Přidat absenci</button></div>`;
+ const mine=absences.filter(a=>a.user_id==me.id&&a.to_date>=today);
+ h+=`<h3>Moje absence</h3>`+(mine.map(a=>absCard(a,false)).join("")||`<div class="card">Žádná plánovaná absence.</div>`);
+ if(me.is_captain){
+  const others=absences.filter(a=>a.user_id!=me.id&&a.to_date>=today);
+  h+=`<h3>Absence týmu</h3>`+(others.map(a=>absCard(a,true)).join("")||`<div class="card">Nikdo jiný nemá plánovanou absenci.</div>`);
+ }
+ return h;
+}
+function absCard(a,sn){
+ const u=profiles.find(p=>p.id==a.user_id);
+ if(editA===a.id)return `<div class="card"><h3>Upravit absenci</h3><label>Od</label><input id="eaf" type="date" value="${a.from_date}"><label>Do</label><input id="eat" type="date" value="${a.to_date}"><input id="ean" value="${esc(a.note||"")}" placeholder="Poznámka (volitelné)"><button onclick="saveAbs(${a.id})">Uložit</button><button class="sec" onclick="editA=null;render()">Zrušit</button></div>`;
+ const mineA=a.user_id==me.id;
+ return `<div class="card">${sn?"<b>"+esc(nm(u))+"</b><br>":""}🚫 ${dstr(a.from_date)} – ${dstr(a.to_date)}${a.note?"<br><i>"+esc(a.note)+"</i>":""}${mineA?`<br><button class="sec sm" onclick="editA=${a.id};render()">Upravit</button> <button class="no sm" onclick="delAbs(${a.id})">Smazat</button>`:""}</div>`;
+}
+async function addAbs(){
+ const f=$("af").value,t=$("at").value;
+ if(!f||!t)return alert("Vyplň od i do.");
+ if(t<f)return alert("Datum „do“ nemůže být před datem „od“.");
+ const {error}=await sb.from("absences").insert({user_id:me.id,from_date:f,to_date:t,note:$("an").value});
+ if(error)return alert(error.message);
+ await load();render();
+}
+async function saveAbs(id){
+ const f=$("eaf").value,t=$("eat").value;
+ if(!f||!t)return alert("Vyplň od i do.");
+ if(t<f)return alert("Datum „do“ nemůže být před datem „od“.");
+ const {error}=await sb.from("absences").update({from_date:f,to_date:t,note:$("ean").value}).eq("id",id);
+ if(error)return alert(error.message);
+ editA=null;await load();render();
+}
+async function delAbs(id){
+ if(!confirm("Smazat absenci?"))return;
+ const {error}=await sb.from("absences").delete().eq("id",id);
+ if(error)alert(error.message);
+ await load();render();
+}
+
 function owed(uid){
  const ms=matches.filter(m=>inLineup(m.id,uid)&&isDue(m));
  let due=0,paid=0;ms.forEach(m=>{due+=m.fee;if(isPaid(m.id,uid))paid+=m.fee});
@@ -252,12 +300,12 @@ function matchCard(m){
  if(x)h+=`<div class="banner">❌ ZÁPAS ZRUŠEN – platba se nevyžaduje</div>`;
  h+=`<hr><b>Nominace:</b> <span>${lu.length}/4 ${lu.length>4?"⚠️ víc než 4!":""}</span>`;
  h+=profiles.map(p=>{
-  const inl=lu.some(l=>l.user_id==p.id);
+  const inl=lu.some(l=>l.user_id==p.id),ab=absentOn(p.id,m.starts_at);
   let ctl;
   if(me.is_captain&&!x){
    ctl=`<button class="sm" style="background:${inl?"#2e7d32":"#999"}" ${inl?"":`onclick="setLu(${m.id},'${p.id}',true)"`}>Ano</button><button class="sm" style="background:${inl?"#999":"#b71c1c"}" ${inl?`onclick="setLu(${m.id},'${p.id}',false)"`:""}>Ne</button>`;
   }else ctl=`<span class="tag ${inl?"yes":"no"}">${inl?"Ano":"Ne"}</span>`;
-  return `<div style="margin:4px 0">${esc(nm(p))} ${ctl}${inl&&due&&!x?` <span class="tag ${isPaid(m.id,p.id)?"paid":"unpaid"}">${isPaid(m.id,p.id)?"zaplaceno":"nezaplaceno"}</span>`:""}</div>`;
+  return `<div style="margin:4px 0">${esc(nm(p))} ${ctl}${ab?` <span class="tag maybe">🚫 absence</span>`:""}${inl&&due&&!x?` <span class="tag ${isPaid(m.id,p.id)?"paid":"unpaid"}">${isPaid(m.id,p.id)?"zaplaceno":"nezaplaceno"}</span>`:""}</div>`;
  }).join("");
  if(!x&&inLineup(m.id,me.id))h+=payRow(m,me.id,false);
  if(me.is_captain){
@@ -286,9 +334,9 @@ async function addMatch(){
  await load();render();
 }
 async function delMatch(id){if(!confirm("Smazat zápas úplně (včetně plateb)?"))return;await sb.from("matches").delete().eq("id",id);await load();render()}
-async function askMaybe(mid){const k=prompt("Do kdy budeš vědět? (např. čtvrtek 18:00)");if(k)setAv(mid,"maybe",k)}
-async function setAv(mid,s,k=null){const {error}=await sb.from("availability").upsert({match_id:mid,user_id:me.id,status:s,know_by:k});if(error)alert(error.message);await load();render()}
 async function setLu(mid,uid,on){
+ if(on){const mm=matches.find(z=>z.id==mid),ab=absentOn(uid,mm.starts_at);
+  if(ab){alert("⚠️ "+nm(profiles.find(p=>p.id==uid))+" má v tomto termínu hlášenou absenci ("+dstr(ab.from_date)+" – "+dstr(ab.to_date)+"). Nelze ho nominovat.");return}}
  if(on&&lineup.filter(l=>l.match_id==mid).length>=4){alert("Maximum jsou 4 hráči.");await load();return render()}
  const q=on?sb.from("lineup").insert({match_id:mid,user_id:uid}):sb.from("lineup").delete().eq("match_id",mid).eq("user_id",uid);
  const {error}=await q;if(error)alert(error.message);await load();render();
@@ -315,11 +363,11 @@ function shareDebts(){
 }
 let lastSnap="";
 async function refresh(){
- if(!me||editM||editP)return;
+ if(!me||editM||editP||editA)return;
  const ae=document.activeElement;
  if(ae&&["INPUT","SELECT","TEXTAREA"].includes(ae.tagName)&&ae.type!=="checkbox")return;
  await load();
- const snap=JSON.stringify([profiles,matches,avail,lineup,payments,polls,votes,matches.map(isDue),matches.map(notStarted)]);
+ const snap=JSON.stringify([profiles,matches,avail,lineup,payments,polls,votes,absences,matches.map(isDue),matches.map(notStarted)]);
  if(snap!==lastSnap){lastSnap=snap;render()}
 }
 sb.channel("zmeny").on("postgres_changes",{event:"*",schema:"public"},()=>refresh()).subscribe();
