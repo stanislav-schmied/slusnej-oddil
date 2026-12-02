@@ -18,11 +18,13 @@ nav button{background:#fff;color:#1b5e20}
 <script>
 const sb=supabase.createClient("https://tqdfhjldhpyuifxdncwr.supabase.co","sb_publishable_De3h2q781Wc9R9Yc_spZAQ_D-qZ00A0");
 const BAMA="https://www.bamasoft.com/prst/sttVYpr.php?SOU=2T";
+const TEAM="Slušnej oddíl";
 const $=id=>document.getElementById(id);
 let me=null,profiles=[],matches=[],avail=[],lineup=[],tab="zapasy";
 const esc=s=>(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const fmt=d=>new Date(d).toLocaleString("cs-CZ",{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"});
+const fmt=d=>new Date(d).toLocaleString("cs-CZ",{weekday:"short",day:"numeric",month:"numeric",year:"numeric",hour:"2-digit",minute:"2-digit"});
 const nm=p=>p?(p.name||p.email):"?";
+const title=m=>m.home?TEAM+" vs "+m.opponent:m.opponent+" vs "+TEAM;
 const st=a=>a?({yes:"✅ Mohu",no:"❌ Nemohu",maybe:"❓ Budu vědět do"+(a.know_by?": "+esc(a.know_by):"")}[a.status]):"nezadáno";
 
 async function init(){
@@ -83,7 +85,7 @@ function matchesView(){
 }
 function matchCard(m){
  const av=avail.filter(a=>a.match_id==m.id),mine=av.find(a=>a.user_id==me.id),lu=lineup.filter(l=>l.match_id==m.id);
- let h=`<div class="card"><b>${m.home?"Doma":"Venku"} vs ${esc(m.opponent)}</b><br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}
+ let h=`<div class="card"><b>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small><br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}
  <div style="margin:6px 0">Tvoje odpověď: <b>${st(mine)}</b></div>
  <button onclick="setAv(${m.id},'yes')">Mohu</button><button class="mb" onclick="askMaybe(${m.id})">Budu vědět do…</button><button class="no" onclick="setAv(${m.id},'no')">Nemohu</button><hr>`;
  h+=profiles.map(p=>{const a=av.find(x=>x.user_id==p.id);const inl=lu.find(l=>l.user_id==p.id);
@@ -109,7 +111,7 @@ async function setLu(mid,uid,on){
 }
 function shareSig(mid){
  const m=matches.find(x=>x.id==mid);
- const txt=["🏓 Slušnej oddíl – "+(m.home?"doma":"venku")+" vs "+m.opponent,fmt(m.starts_at),"Poplatek: "+m.fee+" Kč","Prosím potvrďte v aplikaci: "+location.origin].join("\n");
+ const txt=["🏓 "+title(m)+" ("+(m.home?"doma":"venku")+")",fmt(m.starts_at),"Poplatek: "+m.fee+" Kč","Prosím potvrďte v aplikaci: "+location.origin].join("\n");
  if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Text zkopírován, vlož ho do Signalu.")}
 }
 sb.auth.onAuthStateChange((e)=>{if(e==="SIGNED_IN"&&!me)init()});
