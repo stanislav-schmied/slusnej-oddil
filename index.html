@@ -20,7 +20,7 @@ input,select,textarea{padding:8px;margin:3px 0;width:100%;box-sizing:border-box;
 .pay.u{border-color:#b71c1c;background:#fff3f3}.pay.p{border-color:#2e7d32;background:#f1f8f1}.pay.w{background:#f4f4f4;color:#666}
 nav a{text-decoration:none}
 nav button.act{background:#3b2a80;outline:2px solid #EEF749}
-.badge{display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#EEF749;color:#3b2a80;font-size:13px;font-weight:bold;text-align:center;margin-left:6px;padding:0 5px;box-sizing:border-box}
+.badge{white-space:nowrap;display:inline-block;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#EEF749;color:#3b2a80;font-size:13px;font-weight:bold;text-align:center;margin-left:6px;padding:0 5px;box-sizing:border-box}
 </style></head><body>
 <header><b>🏓 Slušnej oddíl</b><span><span id="who"></span> <button id="lo" onclick="logout()" style="display:none">Odhlásit</button></span></header><main id="app">Načítám…</main>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -88,7 +88,7 @@ const upcomingCount=()=>matches.filter(m=>!m.cancelled&&notStarted(m)).length;
 const upcomingPolls=()=>polls.filter(p=>new Date(p.starts_at).getTime()>=Date.now()).length;
 function render(){
  const t=(k,l,b)=>`<button class="${tab==k?"act":""}" onclick="tab='${k}';render()">${l}${b!==undefined?`<span class="badge">${b}</span>`:""}</button>`;
- let h=`<nav>${t("zapasy","Zápasy",upcomingCount())}${t("pruzkum","Průzkum",upcomingPolls())}${t("platby","Platby")}${t("absence","Absence")}${t("tym","Tým")}<a href="${BAMA}" target="_blank"><button>Tabulka PRST ↗</button></a></nav>`;
+ let h=`<nav>${t("zapasy","Zápasy",upcomingCount())}${t("pruzkum","Průzkum",upcomingPolls())}${t("platby","Platby",owed(me.id).left>0?kc(owed(me.id).left):undefined)}${t("absence","Absence")}${t("tym","Tým")}<a href="${BAMA}" target="_blank"><button>Tabulka PRST ↗</button></a></nav>`;
  h+=tab=="tym"?teamView():tab=="platby"?payView():tab=="absence"?absView():tab=="pruzkum"?pollView():matchesView();
  $("app").innerHTML=h;
 }
