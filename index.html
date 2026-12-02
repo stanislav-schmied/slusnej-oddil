@@ -10,7 +10,7 @@ button{background:#1b5e20;color:#fff;border:0;border-radius:6px;padding:8px 12px
 button.sec{background:#777}button.no{background:#b71c1c}button.mb{background:#e65100}
 input,select,textarea{padding:8px;margin:3px 0;width:100%;box-sizing:border-box;font-size:15px}
 .tag{display:inline-block;padding:2px 8px;border-radius:10px;background:#ddd;font-size:13px;margin:2px}
-.yes{background:#c8e6c9}.no{background:#ffcdd2}.maybe{background:#ffe0b2}
+.tag.yes{background:#c8e6c9}.tag.no{background:#ffcdd2}.tag.maybe{background:#ffe0b2}
 nav button{background:#fff;color:#1b5e20}
 </style></head><body>
 <header><b>🏓 Slušnej oddíl</b><span id="who"></span></header><main id="app">Načítám…</main>
@@ -23,26 +23,39 @@ let me=null,profiles=[],matches=[],avail=[],lineup=[],tab="zapasy";
 const esc=s=>(s||"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const fmt=d=>new Date(d).toLocaleString("cs-CZ",{weekday:"short",day:"numeric",month:"numeric",hour:"2-digit",minute:"2-digit"});
 const nm=p=>p?(p.name||p.email):"?";
+const st=a=>a?({yes:"✅ Mohu",no:"❌ Nemohu",maybe:"❓ Budu vědět do"+(a.know_by?": "+esc(a.know_by):"")}[a.status]):"nezadáno";
 
 async function init(){
  if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js");
  const {data:{session}}=await sb.auth.getSession();
  if(!session)return loginView();
  const {data:p}=await sb.from("profiles").select("*").eq("id",session.user.id).single();
+ if(!p){await logout();return}
  me=p; $("who").textContent=nm(me)+(me.is_captain?" (kapitán)":"");
  if(!me.name){const n=prompt("Zadej své jméno (uvidí ho tým):");if(n){await sb.from("profiles").update({name:n}).eq("id",me.id);me.name=n;$("who").textContent=n}}
  await load();render();
 }
 function loginView(){
- $("app").innerHTML=`<div class="card"><h3>Přihlášení</h3><p>Zadej svůj e-mail. Pošleme ti odkaz pro přihlášení.</p>
- <input id="em" type="email" placeholder="e-mail"><button onclick="login()">Poslat odkaz</button><p id="msg"></p></div>`;
+ $("app").innerHTML=`<div class="card"><h3>Přihlášení</h3>
+ <input id="em" type="email" placeholder="e-mail" autocomplete="username">
+ <input id="pw" type="password" placeholder="heslo" autocomplete="current-password">
+ <button onclick="loginPw()">Přihlásit</button><p id="msg"></p>
+ <hr><small>Nemáš heslo? Pošleme ti přihlašovací odkaz (nejvýše několik e-mailů za hodinu).</small><br><button class="sec" onclick="loginLink()">Poslat odkaz e-mailem</button></div>`;
 }
-async function login(){
+async function loginPw(){
+ const {error}=await sb.auth.signInWithPassword({email:$("em").value.trim(),password:$("pw").value});
+ if(error)$("msg").textContent="Chyba: "+error.message;else init();
+}
+async function loginLink(){
  const email=$("em").value.trim();
  const {error}=await sb.auth.signInWithOtp({email,options:{shouldCreateUser:false,emailRedirectTo:location.origin}});
- $("msg").textContent=error?"Chyba: "+error.message+" (jsi pozvaný/á kapitánem?)":"Odkaz odeslán, zkontroluj e-mail.";
+ $("msg").textContent=error?"Chyba: "+error.message:"Odkaz odeslán, zkontroluj e-mail.";
 }
-async function logout(){await sb.auth.signOut();location.reload()}
+async function logout(){
+ try{await sb.auth.signOut({scope:"local"})}catch(e){}
+ Object.keys(localStorage).filter(k=>k.startsWith("sb-")).forEach(k=>localStorage.removeItem(k));
+ location.href=location.origin;
+}
 async function load(){
  const [a,b,c,d]=await Promise.all([sb.from("profiles").select("*").order("name"),
   sb.from("matches").select("*").order("starts_at"),sb.from("availability").select("*"),sb.from("lineup").select("*")]);
@@ -51,16 +64,16 @@ async function load(){
 function render(){
  let h=`<nav><button onclick="tab='zapasy';render()">Zápasy</button><button onclick="tab='tym';render()">Tým</button><button onclick="logout()" class="sec">Odhlásit</button>
  <a href="${BAMA}" target="_blank"><button class="sec">Tabulka PRST ↗</button></a></nav>`;
- if(tab=="tym")h+=teamView();else h+=matchesView();
+ h+=tab=="tym"?teamView():matchesView();
  $("app").innerHTML=h;
 }
 function teamView(){return `<div class="card"><h3>Členové týmu (${profiles.length})</h3>`+profiles.map(p=>`<div>${esc(nm(p))} ${p.is_captain?"⭐":""} <small>${esc(p.email)}</small></div>`).join("")+
- `</div><div class="card"><small>Nové hráče přidává kapitán v Supabase → Authentication → Users → Invite user.</small></div>`}
+ `</div><div class="card"><small>Nové hráče přidává kapitán v Supabase → Authentication → Users.</small></div>`}
 function matchesView(){
  let h="";
  if(me.is_captain)h+=`<div class="card"><h3>Nový zápas</h3>
  <input id="opp" placeholder="Soupeř"><select id="home"><option value="1">Doma</option><option value="0">Venku</option></select>
- <input id="dt" type="datetime-local"><input id="fee" type="number" placeholder="Poplatek na hráče (Kč) – doma 190, venku 170">
+ <input id="dt" type="datetime-local"><input id="fee" type="number" placeholder="Poplatek na hráče (Kč) – prázdné = doma 190, venku 160">
  <input id="note" placeholder="Poznámka (volitelné)"><button onclick="addMatch()">Přidat zápas</button></div>`;
  const now=Date.now()-6*3600e3;
  const up=matches.filter(m=>new Date(m.starts_at)>=now),past=matches.filter(m=>new Date(m.starts_at)<now).reverse();
@@ -70,12 +83,11 @@ function matchesView(){
 }
 function matchCard(m){
  const av=avail.filter(a=>a.match_id==m.id),mine=av.find(a=>a.user_id==me.id),lu=lineup.filter(l=>l.match_id==m.id);
- const st=s=>({yes:"✅ Mohu",no:"❌ Nemohu",maybe:"❓ Možná"}[s]);
  let h=`<div class="card"><b>${m.home?"Doma":"Venku"} vs ${esc(m.opponent)}</b><br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}
- <div style="margin:6px 0">Tvoje odpověď: <b>${mine?st(mine.status):"nezadáno"}</b></div>
- <button onclick="setAv(${m.id},'yes')">Mohu</button><button class="mb" onclick="setAv(${m.id},'maybe')">Možná</button><button class="no" onclick="setAv(${m.id},'no')">Nemohu</button><hr>`;
+ <div style="margin:6px 0">Tvoje odpověď: <b>${st(mine)}</b></div>
+ <button onclick="setAv(${m.id},'yes')">Mohu</button><button class="mb" onclick="askMaybe(${m.id})">Budu vědět do…</button><button class="no" onclick="setAv(${m.id},'no')">Nemohu</button><hr>`;
  h+=profiles.map(p=>{const a=av.find(x=>x.user_id==p.id);const inl=lu.find(l=>l.user_id==p.id);
-  return `<div>${me.is_captain?`<input type="checkbox" style="width:auto" ${inl?"checked":""} onchange="setLu(${m.id},'${p.id}',this.checked)"> `:(inl?"🏓 ":"")}${esc(nm(p))} <span class="tag ${a?a.status:""}">${a?st(a.status):"nezadáno"}</span></div>`}).join("");
+  return `<div>${me.is_captain?`<input type="checkbox" style="width:auto" ${inl?"checked":""} onchange="setLu(${m.id},'${p.id}',this.checked)"> `:(inl?"🏓 ":"")}${esc(nm(p))} <span class="tag ${a?a.status:""}">${st(a)}</span></div>`}).join("");
  h+=`<div style="margin-top:6px">Sestava: <b>${lu.length}</b>/4 ${lu.length>4?"⚠️ víc než 4!":""}</div>`;
  if(me.is_captain)h+=`<button onclick="shareSig(${m.id})">Sdílet do Signalu</button><button class="no" onclick="delMatch(${m.id})">Smazat</button>`;
  return h+"</div>";
@@ -83,12 +95,13 @@ function matchCard(m){
 async function addMatch(){
  const opp=$("opp").value.trim(),dt=$("dt").value;let fee=$("fee").value;const home=$("home").value=="1";
  if(!opp||!dt)return alert("Vyplň soupeře a termín.");
- if(fee==="")fee=home?190:170;
+ if(fee==="")fee=home?190:160;
  const {error}=await sb.from("matches").insert({opponent:opp,home,starts_at:new Date(dt).toISOString(),fee:+fee,note:$("note").value});
  if(error)return alert(error.message);await load();render();
 }
 async function delMatch(id){if(!confirm("Smazat zápas?"))return;await sb.from("matches").delete().eq("id",id);await load();render()}
-async function setAv(mid,s){const {error}=await sb.from("availability").upsert({match_id:mid,user_id:me.id,status:s});if(error)alert(error.message);await load();render()}
+async function askMaybe(mid){const k=prompt("Do kdy budeš vědět? (např. čtvrtek 18:00)");if(k)setAv(mid,"maybe",k)}
+async function setAv(mid,s,k=null){const {error}=await sb.from("availability").upsert({match_id:mid,user_id:me.id,status:s,know_by:k});if(error)alert(error.message);await load();render()}
 async function setLu(mid,uid,on){
  if(on&&lineup.filter(l=>l.match_id==mid).length>=4){alert("Maximum jsou 4 hráči.");await load();return render()}
  const q=on?sb.from("lineup").insert({match_id:mid,user_id:uid}):sb.from("lineup").delete().eq("match_id",mid).eq("user_id",uid);
@@ -96,8 +109,7 @@ async function setLu(mid,uid,on){
 }
 function shareSig(mid){
  const m=matches.find(x=>x.id==mid);
- const t=`🏓 Slušnej oddíl – ${m.home?"doma":"venku"} vs ${m.opponent}\n${fmt(m.starts_at)}\nPoplatek: ${m.fee} Kč\nProsím potvrďte v aplikaci: ${location.origin}`;
- const txt=t.replace(/\\n/g,"\n");
+ const txt=["🏓 Slušnej oddíl – "+(m.home?"doma":"venku")+" vs "+m.opponent,fmt(m.starts_at),"Poplatek: "+m.fee+" Kč","Prosím potvrďte v aplikaci: "+location.origin].join("\n");
  if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Text zkopírován, vlož ho do Signalu.")}
 }
 sb.auth.onAuthStateChange((e)=>{if(e==="SIGNED_IN"&&!me)init()});
