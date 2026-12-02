@@ -122,7 +122,7 @@ async function notify(type,payload={}){
  try{const {data,error}=await sb.functions.invoke("notify",{body:{type,...payload}});if(error)throw error;return data}
  catch(e){console.log("notify",e);return null}
 }
-async function testPush(){const r=await notify("test");alert(r&&r.sent?"Odesláno, za chvíli by mělo dorazit.":"Nepodařilo se odeslat (zkontroluj, zda je funkce nasazená).")}
+async function testPush(){const {data,error}=await sb.functions.invoke("notify",{body:{type:"test"}});if(error){let m=error.message;try{m+=" | "+JSON.stringify(await error.context.json())}catch(e){}return alert("Chyba: "+m)}alert("Odpověď: "+JSON.stringify(data))}
 
 function pollView(){
  let h=`<div class="card"><b>Průzkum termínů</b><br><small>Potenciální termíny budoucích zápasů. Odpověz, kdy bys mohl/a hrát.</small></div>`;
