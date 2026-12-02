@@ -297,7 +297,7 @@ function matchesView(){
  <input id="opp" placeholder="Soupeř"><select id="home"><option value="1">Doma</option><option value="0">Venku</option></select>
  <input id="dt" type="datetime-local"><input id="fee" type="numbplaceholder="Startovné na hráče (Kč) – prázdné = doma 190, venku 160">
  <input id="note" placeholder="Poznámka (volitelné)"><button onclick="addMatch()">Přidat zápas</button></div>`;
- const now=Date.now()-6*3600e3;
+const now=Date.now()-3600e3;
  const up=matches.filter(m=>new Date(m.starts_at)>=now),past=matches.filter(m=>new Date(m.starts_at)<now).reverse();
  h+="<h3>Nadcházející</h3>"+(up.map(matchCard).join("")||"<p>Žádné.</p>");
  h+="<h3>Odehrané</h3>"+past.map(matchCard).join("");
@@ -307,7 +307,7 @@ function matchCard(m){
  if(editM===m.id)return editMatchForm(m);
  const lu=lineup.filter(l=>l.match_id==m.id),due=isDue(m),x=m.cancelled;
  let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small>${me.is_captain?` <button class="sec sm" onclick="editM=${m.id};render()" style="display:${notStarted(m)?"inline-block":"none"}">Upravit</button> <button class="no sm" onclick="delMatch(${m.id})">Smazat</button>`:""}<br>${fmt(m.starts_at)} · startovné ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
- if(x)h+=`<div class="banner">❌ ZÁPAS ZRUŠEN – platba se nevyžaduje</div>`;
+ if(x)h+=`<div class="banner">❌ ZÁPAS ZRUŠEN</div>`;
  h+=`<hr><b>Nominace:</b> <span>${lu.length}/4 ${lu.length>4?"⚠️ víc než 4!":""}</span>`;
  h+=profiles.map(p=>{
   const inl=lu.some(l=>l.user_id==p.id),ab=absentOn(p.id,m.starts_at);
@@ -315,12 +315,11 @@ function matchCard(m){
   if(me.is_captain&&!x){
    ctl=`<button class="sm" style="background:${inl?"#2e7d32":"#999"}" ${inl?"":`onclick="setLu(${m.id},'${p.id}',true)"`}>Ano</button><button class="sm" style="background:${inl?"#999":"#b71c1c"}" ${inl?`onclick="setLu(${m.id},'${p.id}',false)"`:""}>Ne</button>`;
   }else ctl=`<span class="tag ${inl?"yes":"no"}">${inl?"Ano":"Ne"}</span>`;
-  return `<div style="margin:4px 0">${esc(nm(p))} ${ctl}${ab?` <span class="tag maybe">🚫 absence</span>`:""}${inl&&due&&!x?` <span class="tag ${isPaid(m.id,p.id)?"paid":"unpaid"}">${isPaid(m.id,p.id)?"zaplaceno":"nezaplaceno"}</span>`:""}</div>`;
+  return `<div style="margin:4px 0">${esc(nm(p))} ${ctl}${ab?` <span class="tag maybe">🚫 absence</span>`:""}</div>`;
  }).join("");
- if(!x&&inLineup(m.id,me.id))h+=payRow(m,me.id,false);
+
  if(me.is_captain){
-  const others=lu.filter(l=>l.user_id!=me.id);
-  if(due&&!x&&others.length)h+=`<details open><summary>Platby ostatních hráčů</summary>`+others.map(l=>payRow(m,l.user_id,true)).join("")+`</details>`;
+  
   h+=`<button onclick="shareSig(${m.id})">${x?"Sdílet zrušení do Signalu":"Sdílet do Signalu"}</button>`;
   if(x&&notStarted(m))h+=`<button class="mb" onclick="setCancel(${m.id},false)">Obnovit zápas</button>`;
  }
@@ -354,7 +353,7 @@ async function setLu(mid,uid,on){
 function shareSig(mid){
  const m=matches.find(x=>x.id==mid);
  const names=lineup.filter(l=>l.match_id==mid).map(l=>nm(profiles.find(p=>p.id==l.user_id)));
- const txt=m.cancelled?["❌ ZRUŠENO: "+title(m),fmt(m.starts_at),"Zápas se nehraje, platit nic nemusíte."].join("\n")
+ const txt=m.cancelled?["❌ ZRUŠENO: "+title(m),fmt(m.starts_at),"Zápas se nehraje."].join("\n")
   :["🏓 "+title(m)+" ("+(m.home?"doma":"venku")+")",fmt(m.starts_at),"Nominace: "+(names.length?names.join(", "):"zatím nenominováno"),"Detaily v aplikaci: "+location.origin].join("\n");
  if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Text zkopírován, vlož ho do Signalu.")}
 }
