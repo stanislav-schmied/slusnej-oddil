@@ -129,7 +129,7 @@ function matchesView(){
 }
 function matchCard(m){
  const av=avail.filter(a=>a.match_id==m.id),mine=av.find(a=>a.user_id==me.id),lu=lineup.filter(l=>l.match_id==m.id),due=isDue(m),x=m.cancelled;
- let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small><br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
+ let h=`<div class="card ${x?"x":""}"><b ${x?'style="text-decoration:line-through"':""}>${esc(title(m))}</b> <small>(${m.home?"doma":"venku"})</small>${me.is_captain?` <button class="no" style="padding:2px 8px;font-size:13px" onclick="delMatch(${m.id})">Smazat</button>`:""}<br>${fmt(m.starts_at)} · poplatek ${m.fee} Kč${m.note?"<br><i>"+esc(m.note)+"</i>":""}`;
  if(x)h+=`<div class="banner">❌ ZÁPAS ZRUŠEN – platba se nevyžaduje</div>`;
  else h+=`<div style="margin:6px 0">Tvoje odpověď: <b>${st(mine)}</b></div>
  <button onclick="setAv(${m.id},'yes')">Mohu</button><button class="mb" onclick="askMaybe(${m.id})">Budu vědět do…</button><button class="no" onclick="setAv(${m.id},'no')">Nemohu</button>`;
@@ -143,7 +143,7 @@ function matchCard(m){
   if(due&&others.length)h+=`<details open><summary>Platby ostatních hráčů</summary>`+others.map(l=>payRow(m,l.user_id,true)).join("")+`</details>`;
   h+=`<button onclick="shareSig(${m.id})">${x?"Sdílet zrušení do Signalu":"Sdílet do Signalu"}</button>`;
   if(notStarted(m))h+=x?`<button class="mb" onclick="setCancel(${m.id},false)">Obnovit zápas</button>`:`<button class="mb" onclick="setCancel(${m.id},true)">Zrušit zápas</button>`;
-  h+=`<button class="no" onclick="delMatch(${m.id})">Smazat</button>`;
+
  }
  return h+"</div>";
 }
