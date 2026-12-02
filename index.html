@@ -114,6 +114,18 @@ function shareSig(mid){
  const txt=["🏓 "+title(m)+" ("+(m.home?"doma":"venku")+")",fmt(m.starts_at),"Poplatek: "+m.fee+" Kč","Prosím potvrďte v aplikaci: "+location.origin].join("\n");
  if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Text zkopírován, vlož ho do Signalu.")}
 }
+let lastSnap="";
+async function refresh(){
+ if(!me)return;
+ const ae=document.activeElement;
+ if(ae&&["INPUT","SELECT","TEXTAREA"].includes(ae.tagName)&&ae.type!=="checkbox")return;
+ await load();
+ const snap=JSON.stringify([profiles,matches,avail,lineup]);
+ if(snap!==lastSnap){lastSnap=snap;render()}
+}
+sb.channel("zmeny").on("postgres_changes",{event:"*",schema:"public"},()=>refresh()).subscribe();
+setInterval(refresh,10000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)refresh()});
 sb.auth.onAuthStateChange((e)=>{if(e==="SIGNED_IN"&&!me)init()});
 init();
 </script></body></html>
