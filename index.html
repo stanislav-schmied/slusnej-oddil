@@ -82,9 +82,10 @@ async function load(){
  profiles=a.data||[];matches=b.data||[];avail=c.data||[];lineup=d.data||[];payments=e.data||[];polls=f.data||[];votes=g.data||[];
 }
 const upcomingCount=()=>matches.filter(m=>!m.cancelled&&notStarted(m)).length;
+const upcomingPolls=()=>polls.filter(p=>new Date(p.starts_at).getTime()>=Date.now()).length;
 function render(){
  const t=(k,l,b)=>`<button class="${tab==k?"act":""}" onclick="tab='${k}';render()">${l}${b!==undefined?`<span class="badge">${b}</span>`:""}</button>`;
- let h=`<nav>${t("zapasy","Zápasy",upcomingCount())}${t("pruzkum","Průzkum")}${t("platby","Platby")}${t("tym","Tým")}<a href="${BAMA}" target="_blank"><button>Tabulka PRST ↗</button></a></nav>`;
+ let h=`<nav>${t("zapasy","Zápasy",upcomingCount())}${t("pruzkum","Průzkum",upcomingPolls())}${t("platby","Platby")}${t("tym","Tým")}<a href="${BAMA}" target="_blank"><button>Tabulka PRST ↗</button></a></nav>`;
  h+=tab=="tym"?teamView():tab=="platby"?payView():tab=="pruzkum"?pollView():matchesView();
  $("app").innerHTML=h;
 }
@@ -130,7 +131,7 @@ function payView(){
  const o=owed(me.id);
  const pending=matches.filter(m=>!m.cancelled&&inLineup(m.id,me.id)&&!isDue(m));
  let h=`<div class="card"><h3>Moje platby</h3><div>Celkem k úhradě: <b>${kc(o.due)}</b></div><div>Zaplaceno: <b>${kc(o.paid)}</b></div>
- <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div></div>`;
+ <div>Zbývá doplatit: <b style="color:${o.left>0?"#b71c1c":"#2e7d32"}">${kc(o.left)}</b></div>${me.is_captain?`<button onclick="shareDebts()">Připravit dluhy do Signalu</button>`:""}</div>`;
  h+=`<div class="card">`+(o.ms.length?o.ms.slice().reverse().map(m=>payRow(m,me.id,false)).join(""):"Zatím nemáš žádnou splatnou platbu.")+`</div>`;
  if(pending.length)h+=`<div class="card"><b>Připravované platby</b>`+pending.map(m=>`<div class="pay w">${esc(title(m))} · ${kc(m.fee)}<br><small>Splatnost od ${fmt(dueFrom(m))}</small></div>`).join("")+`</div>`;
  if(me.is_captain){
@@ -208,6 +209,19 @@ function shareSig(mid){
  const txt=m.cancelled?["❌ ZRUŠENO: "+title(m),fmt(m.starts_at),"Zápas se nehraje, platit nic nemusíte."].join("\n")
   :["🏓 "+title(m)+" ("+(m.home?"doma":"venku")+")",fmt(m.starts_at),"Poplatek: "+m.fee+" Kč","Prosím potvrďte v aplikaci: "+location.origin].join("\n");
  if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Text zkopírován, vlož ho do Signalu.")}
+}
+function shareDebts(){
+ const lines=[];let total=0;
+ profiles.forEach(p=>{
+  const un=owed(p.id).ms.filter(m=>!isPaid(m.id,p.id));
+  if(!un.length)return;
+  const sum=un.reduce((s,m)=>s+m.fee,0);total+=sum;
+  const det=un.map(m=>new Date(m.starts_at).toLocaleDateString("cs-CZ",{day:"numeric",month:"numeric"})+" "+m.opponent).join(", ");
+  lines.push("• "+nm(p)+": "+kc(sum)+" ("+det+")");
+ });
+ if(!lines.length)return alert("Nikdo nemá nezaplacený dluh. 🎉");
+ const txt=["💰 Slušnej oddíl – nezaplacené poplatky",...lines,"Celkem: "+kc(total),"Účet: 3288390207/0100 (lze platit i přes Revolut)","Po zaplacení prosím potvrďte v aplikaci: "+location.origin].join("\n");
+ if(navigator.share)navigator.share({text:txt});else{navigator.clipboard.writeText(txt);alert("Zpráva zkopírována, vlož ji do Signalu.")}
 }
 let lastSnap="";
 async function refresh(){
