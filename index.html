@@ -208,7 +208,7 @@ async function savePoll(id){
  editP=null;await load();render();
 }
 
-let absences=[],editA=null;
+let absences=[],editA=null,payReqs=[];
 const dstr=d=>new Date(d+"T12:00:00").toLocaleDateString("cs-CZ",{day:"numeric",month:"numeric",year:"numeric"});
 const pragueDay=iso=>new Date(iso).toLocaleDateString("sv-SE",{timeZone:"Europe/Prague"});
 const absentOn=(uid,iso)=>{const d=pragueDay(iso);return absences.find(a=>a.user_id==uid&&a.from_date<=d&&d<=a.to_date)};
@@ -312,7 +312,7 @@ function payView(){
   <input id="rqa" type="number" placeholder="Částka (Kč)"><input id="rqn" placeholder="Za co (poznámka)"><button onclick="addReq()">Odeslat výzvu</button></div>`;
   const allr=payReqs.slice().reverse();
   if(allr.length)h+=`<div class="card"><h3>Vypsané výzvy</h3>`+allr.map(r=>reqRow(r,true)).join("")+`</div>`;
-  h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{const q=owed(p.id);return `<div>${esc(nm(p))}: zbývá <b style="color:${q.left>0?"#b71c1c":"#2e7d32"}">${kc(q.left)}</b> <small>(z ${kc(q.due)})</small></div>`}).join("")+`<button onclick="shareDebts()">  h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{
+  h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{
    const q=owed(p.id);
    const items=q.ms.slice().reverse().map(m=>payRow(m,p.id,false)).join("")+q.rq.slice().reverse().map(r=>reqRow(r,false)).join("");
    return `<details style="margin:6px 0"${q.left>0?" open":""}><summary>${esc(nm(p))}: zbývá <b style="color:${q.left>0?"#b71c1c":"#2e7d32"}">${kc(q.left)}</b> <small>(z ${kc(q.due)})</small></summary>${items||"<small>Žádné platby.</small>"}</details>`;
@@ -336,7 +336,7 @@ function matchesView(){
  let h="";
  if(me.is_captain)h+=`<div class="card"><h3>Nový zápas</h3>
  <input id="opp" placeholder="Soupeř"><select id="home"><option value="1">Doma</option><option value="0">Venku</option></select>
- <input id="dt" type="datetime-local"><input id="fee" type="numbplaceholder="Startovné na hráče (Kč) – prázdné = doma 190, venku 160">
+ <input id="dt" type="datetime-local"><input id="fee" type="number" placeholder="Startovné na hráče (Kč) – prázdné = doma 190, venku 160">
  <input id="note" placeholder="Poznámka (volitelné)"><button onclick="addMatch()">Přidat zápas</button></div>`;
 const now=Date.now()-3600e3;
  const up=matches.filter(m=>new Date(m.starts_at)>=now),past=matches.filter(m=>new Date(m.starts_at)<now).reverse();
