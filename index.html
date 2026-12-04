@@ -263,7 +263,7 @@ function qrPay(amount,name){
   return `<div style="text-align:center;margin-top:8px"><img alt="QR platba" src="${qr.createDataURL(6,4)}" style="width:220px;height:220px;max-width:100%;image-rendering:pixelated"><br><small>QR platba: ${kc(amount)} na 3288390207/0100</small></div>`;
  }catch(e){return ""}
 }
-let payReqs=[];
+
 function owed(uid){
  const ms=matches.filter(m=>inLineup(m.id,uid)&&isDue(m));
  const rq=payReqs.filter(r=>r.user_id==uid);
