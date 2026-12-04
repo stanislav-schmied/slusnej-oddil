@@ -312,7 +312,11 @@ function payView(){
   <input id="rqa" type="number" placeholder="Částka (Kč)"><input id="rqn" placeholder="Za co (poznámka)"><button onclick="addReq()">Odeslat výzvu</button></div>`;
   const allr=payReqs.slice().reverse();
   if(allr.length)h+=`<div class="card"><h3>Vypsané výzvy</h3>`+allr.map(r=>reqRow(r,true)).join("")+`</div>`;
-  h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{const q=owed(p.id);return `<div>${esc(nm(p))}: zbývá <b style="color:${q.left>0?"#b71c1c":"#2e7d32"}">${kc(q.left)}</b> <small>(z ${kc(q.due)})</small></div>`}).join("")+`<button onclick="shareDebts()">Sdílet dluhy do Signalu</button></div>`;
+  h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{const q=owed(p.id);return `<div>${esc(nm(p))}: zbývá <b style="color:${q.left>0?"#b71c1c":"#2e7d32"}">${kc(q.left)}</b> <small>(z ${kc(q.due)})</small></div>`}).join("")+`<button onclick="shareDebts()">  h+=`<div class="card"><h3>Přehled týmu</h3>`+profiles.map(p=>{
+   const q=owed(p.id);
+   const items=q.ms.slice().reverse().map(m=>payRow(m,p.id,false)).join("")+q.rq.slice().reverse().map(r=>reqRow(r,false)).join("");
+   return `<details style="margin:6px 0"${q.left>0?" open":""}><summary>${esc(nm(p))}: zbývá <b style="color:${q.left>0?"#b71c1c":"#2e7d32"}">${kc(q.left)}</b> <small>(z ${kc(q.due)})</small></summary>${items||"<small>Žádné platby.</small>"}</details>`;
+  }).join("")+`<button onclick="shareDebts()">Sdílet dluhy do Signalu</button></div>`;
  }
  return h;
 }
